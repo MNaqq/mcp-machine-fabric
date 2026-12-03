@@ -270,8 +270,11 @@ export class HubStore {
   }
 
   pruneRequests(olderThanMs: number): number {
+    // This maintenance runs on the hub event loop. Bound the candidate lookup
+    // by age: a competing state index can scan every recent terminal receipt
+    // and stall heartbeats even when no request is old enough to prune.
     const r = this.db
-      .prepare("DELETE FROM requests WHERE created_at < ? AND state IN ('completed', 'failed', 'not_dispatched')")
+      .prepare("DELETE FROM requests INDEXED BY requests_by_time WHERE created_at < ? AND state IN ('completed', 'failed', 'not_dispatched')")
       .run(Date.now() - olderThanMs);
     this.db.prepare("DELETE FROM request_routes WHERE request_id NOT IN (SELECT request_id FROM requests)").run();
     return Number(r.changes);
